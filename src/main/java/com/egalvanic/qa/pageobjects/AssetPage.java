@@ -1882,7 +1882,70 @@ public class AssetPage {
         }
     }
 
+    // --- TOAST CAPTURE ---
+
+    /** Toast/snackbar containers the app has used (sonner, MUI Snackbar/Alert, ARIA live regions). */
+    private static final String TOAST_SELECTOR =
+            "[data-sonner-toast], .MuiSnackbar-root, .MuiAlert-root, [role=\"alert\"], [role=\"status\"], .Toastify__toast";
+
+    /**
+     * Start recording every toast the app shows from now on. Toasts can disappear within ~2 s,
+     * faster than a poll loop reliably catches, so a MutationObserver records each one as it is
+     * rendered. Toasts already on screen when this is called (e.g. a lingering "created" toast)
+     * are ignored. The recorder lives on window and survives SPA route changes, not full reloads.
+     */
+    public void armToastCapture() {
+        js.executeScript(
+            "var sel = arguments[0];" +
+            "var norm = function(e){ return (e.innerText||'').trim().replace(/\\s+/g,' '); };" +
+            "window.__qaToastIgnore = [].slice.call(document.querySelectorAll(sel)).map(norm).filter(Boolean);" +
+            "window.__qaToasts = [];" +
+            "if (window.__qaToastObs) window.__qaToastObs.disconnect();" +
+            "window.__qaToastObs = new MutationObserver(function(){" +
+            "  document.querySelectorAll(sel).forEach(function(e){" +
+            "    var t = norm(e);" +
+            "    if (t && window.__qaToastIgnore.indexOf(t) < 0 && window.__qaToasts.indexOf(t) < 0) window.__qaToasts.push(t);" +
+            "  });" +
+            "});" +
+            "window.__qaToastObs.observe(document.body, {childList:true, subtree:true, characterData:true});",
+            TOAST_SELECTOR);
+    }
+
+    /** Every toast text recorded since {@link #armToastCapture()} (empty if none or not armed). */
+    @SuppressWarnings("unchecked")
+    public java.util.List<String> getCapturedToasts() {
+        Object res = js.executeScript("return window.__qaToasts || [];");
+        return res instanceof java.util.List ? (java.util.List<String>) res : new java.util.ArrayList<>();
+    }
+
+    /**
+     * Wait up to {@code timeoutSec} for a recorded toast whose text matches {@code successRegex}
+     * (case-insensitive) and does not read as an error. Returns that toast's text, or null.
+     */
+    public String waitForCapturedToast(String successRegex, int timeoutSec) {
+        java.util.regex.Pattern ok = java.util.regex.Pattern.compile(successRegex,
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+        java.util.regex.Pattern bad = java.util.regex.Pattern.compile("error|fail|échec|erreur",
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+        long end = System.currentTimeMillis() + timeoutSec * 1000L;
+        do {
+            for (String t : getCapturedToasts()) {
+                if (ok.matcher(t).find() && !bad.matcher(t).find()) {
+                    System.out.println("[AssetPage] Captured toast: " + t);
+                    return t;
+                }
+            }
+            pause(300);
+        } while (System.currentTimeMillis() < end);
+        System.out.println("[AssetPage] No toast matching /" + successRegex + "/ within " + timeoutSec
+                + "s. Toasts seen: " + getCapturedToasts());
+        return null;
+    }
+
     // --- DELETE ---
+
+    /** A delete confirmation toast must say the asset was deleted (EN or FR UI), not just "success". */
+    public static final String DELETE_SUCCESS_TOAST_REGEX = "delet|remov|supprim";
 
     public void confirmDelete() {
         System.out.println("[AssetPage] confirmDelete — looking for confirmation button...");

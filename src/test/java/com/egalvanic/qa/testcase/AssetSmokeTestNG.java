@@ -1,6 +1,7 @@
 package com.egalvanic.qa.testcase;
 
 import com.egalvanic.qa.constants.AppConstants;
+import com.egalvanic.qa.pageobjects.AssetPage;
 import com.egalvanic.qa.utils.ExtentReportManager;
 import com.egalvanic.qa.utils.ScreenshotUtil;
 
@@ -553,12 +554,19 @@ public class AssetSmokeTestNG extends BaseTest {
             // ── STEP 4: Go back to grid and delete the asset ──
             assetPage.clickKebabMenuItem("Delete Asset");
             pause(1000);
+            assetPage.armToastCapture();
             assetPage.confirmDelete();
             logStep("Delete confirmed for lifecycle asset");
 
             boolean deleteCompleted = assetPage.waitForDeleteSuccess();
             Assert.assertTrue(deleteCompleted, "Lifecycle asset delete did not complete");
             logStep("Delete success");
+
+            // The user must be told the delete worked. Checked after STEP 5 so that a missing
+            // toast does not hide whether the delete itself worked.
+            String deleteToast = assetPage.waitForCapturedToast(AssetPage.DELETE_SUCCESS_TOAST_REGEX, 8);
+            logStepWithScreenshot("Delete toast: " + (deleteToast != null ? "\"" + deleteToast + "\""
+                    : "NONE (toasts seen: " + assetPage.getCapturedToasts() + ")"));
 
             // ── STEP 5: Verify it's gone from grid ──
             // Wait for delete to propagate on server before checking
@@ -585,6 +593,10 @@ public class AssetSmokeTestNG extends BaseTest {
                     "Lifecycle asset still visible after deletion: " + lifecycleName);
             logStepWithScreenshot("Lifecycle asset deleted and confirmed gone from grid");
 
+            Assert.assertNotNull(deleteToast,
+                    "No 'asset deleted successfully' toast after deleting " + lifecycleName
+                    + " (asset was removed, but the user got no confirmation)");
+
             ExtentReportManager.logPass("Full lifecycle passed: create → grid verify → detail → delete → confirm gone: " + lifecycleName);
 
         } catch (Exception e) {
@@ -609,6 +621,7 @@ public class AssetSmokeTestNG extends BaseTest {
             assetPage.deleteFirstAssetFromGrid();
             logStep("Clicked delete on asset: " + assetName);
 
+            assetPage.armToastCapture();
             assetPage.confirmDelete();
             logStep("Delete confirmed");
 
@@ -616,6 +629,12 @@ public class AssetSmokeTestNG extends BaseTest {
             boolean deleteCompleted = assetPage.waitForDeleteSuccess();
             Assert.assertTrue(deleteCompleted, "Delete did not complete — no success indicator");
             logStepWithScreenshot("Delete completed");
+
+            // 3b. A redirect alone is not enough: the user must see a "deleted successfully" toast.
+            String deleteToast = assetPage.waitForCapturedToast(AssetPage.DELETE_SUCCESS_TOAST_REGEX, 8);
+            Assert.assertNotNull(deleteToast, "No 'asset deleted successfully' toast after deleting "
+                    + assetName + ". Toasts seen: " + assetPage.getCapturedToasts());
+            logStep("Delete toast shown: " + deleteToast);
 
             // 4. Verify redirect back to assets grid (URL-based — avoids false positives from duplicate names)
             assetPage.navigateToAssets();
