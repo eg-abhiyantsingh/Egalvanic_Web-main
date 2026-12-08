@@ -80,7 +80,7 @@ public class QuoteLaborInflationRepro {
         opts.setAcceptInsecureCerts(true);
         String chrome = AppConstants.CHROME_BINARY;
         if (chrome != null && !chrome.isEmpty()) opts.setBinary(chrome);
-        driver = new ChromeDriver(opts);
+        driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
         driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(60));
         driver.manage().timeouts().scriptTimeout(Duration.ofSeconds(30));   // for executeAsyncScript
         js = driver;

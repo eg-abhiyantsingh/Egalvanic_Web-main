@@ -122,7 +122,7 @@ public class BugHuntTestNG {
         logPrefs.enable(LogType.BROWSER, Level.ALL);
         options.setCapability("goog:loggingPrefs", logPrefs);
 
-        driver = new ChromeDriver(options);
+        driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(options));
         driver.manage().timeouts().implicitlyWait(Duration.ofSeconds(AppConstants.IMPLICIT_WAIT));
         driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(60));
 

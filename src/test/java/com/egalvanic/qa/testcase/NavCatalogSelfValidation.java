@@ -44,7 +44,7 @@ public final class NavCatalogSelfValidation {
         String binary = System.getProperty("chrome.binary", System.getenv("CHROME_BINARY"));
         if (binary != null && !binary.isEmpty()) options.setBinary(binary);
 
-        WebDriver driver = new ChromeDriver(options);
+        WebDriver driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(options));
         try {
             driver.manage().window().maximize();
             login(driver);

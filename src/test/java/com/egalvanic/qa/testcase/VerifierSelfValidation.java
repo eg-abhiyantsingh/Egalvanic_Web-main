@@ -47,7 +47,7 @@ public class VerifierSelfValidation {
         opts.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage",
                 "--disable-gpu", "--window-size=1280,900");
 
-        WebDriver driver = new ChromeDriver(opts);
+        WebDriver driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
         com.egalvanic.qa.utils.ScreenshotUtil.setDriver(driver);
         try {
             checkConsoleCapture(driver);

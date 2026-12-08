@@ -234,7 +234,7 @@ public class BaseTest {
 
         // Wrapped with self-healing capabilities by the caller — ALL findElement/findElements
         // calls auto-retry, recover from stale elements, and try alternative locators.
-        return new ChromeDriver(opts);
+        return new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
     }
 
     /** Window size, interceptors, page objects, sign-in and site selection on {@link #driver}. */

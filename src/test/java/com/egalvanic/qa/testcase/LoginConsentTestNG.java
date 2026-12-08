@@ -102,7 +102,7 @@ public class LoginConsentTestNG {
         // Wrap with SelfHealingDriver — auto-retries findElement, falls back to alternative
         // locators on failure, recovers from StaleElementReferenceException. Same wrap that
         // BaseTest applies to its driver — keeps standalone classes equally AI-enabled.
-        driver = SelfHealingDriver.wrap(new ChromeDriver(options));
+        driver = SelfHealingDriver.wrap(new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(options)));
         driver.manage().timeouts().implicitlyWait(Duration.ofSeconds(AppConstants.IMPLICIT_WAIT));
         driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(60));
         js = (JavascriptExecutor) driver;

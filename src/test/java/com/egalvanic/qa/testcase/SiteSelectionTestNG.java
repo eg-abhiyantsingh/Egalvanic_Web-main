@@ -145,7 +145,7 @@ public class SiteSelectionTestNG {
             opts.addArguments("--headless=new");
         }
 
-        driver = new ChromeDriver(opts);
+        driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
         driver.manage().window().maximize();
 
         js = (JavascriptExecutor) driver;
@@ -1571,7 +1571,7 @@ public class SiteSelectionTestNG {
             opts.addArguments("--headless=new");
         }
 
-        driver = new ChromeDriver(opts);
+        driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
         driver.manage().window().maximize();
         js = (JavascriptExecutor) driver;
         wait = new WebDriverWait(driver, Duration.ofSeconds(POST_LOGIN_TIMEOUT));

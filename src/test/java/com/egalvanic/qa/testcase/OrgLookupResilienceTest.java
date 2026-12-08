@@ -38,7 +38,7 @@ public class OrgLookupResilienceTest {
         o.addArguments("--window-size=1400,900");
         if (!AppConstants.CHROME_BINARY.isEmpty()) o.setBinary(AppConstants.CHROME_BINARY);
         if ("true".equals(System.getProperty("headless"))) o.addArguments("--headless=new");
-        return new ChromeDriver(o);
+        return new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(o));
     }
 
     /** Page text once the SPA has settled on either the sign-in form or an error card. */

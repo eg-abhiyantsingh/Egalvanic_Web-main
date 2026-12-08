@@ -109,7 +109,7 @@ public class AuthenticationTestNG {
             opts.addArguments("--headless=new", "--window-size=1920,1080");
         }
 
-        driver = new ChromeDriver(opts);
+        driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
         driver.manage().window().maximize();
 
         ScreenshotUtil.setDriver(driver);

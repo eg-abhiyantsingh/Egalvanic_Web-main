@@ -120,7 +120,7 @@ public class SiteSelectionSmokeTestNG {
             opts.addArguments("--headless=new");
         }
 
-        driver = new ChromeDriver(opts);
+        driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
         driver.manage().window().maximize();
 
         js = (JavascriptExecutor) driver;

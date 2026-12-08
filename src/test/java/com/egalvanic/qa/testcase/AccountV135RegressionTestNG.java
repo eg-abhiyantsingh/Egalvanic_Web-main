@@ -578,7 +578,7 @@ public class AccountV135RegressionTestNG extends BaseTest {
         prefs.put("credentials_enable_service", false);
         prefs.put("profile.password_manager_enabled", false);
         opts.setExperimentalOption("prefs", prefs);
-        return new ChromeDriver(opts);
+        return new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
     }
 
     /**

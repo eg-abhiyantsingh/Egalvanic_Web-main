@@ -434,7 +434,7 @@ public class RoleLoginE2ETest {
         prefs.put("profile.password_manager_enabled", false);
         opts.setExperimentalOption("prefs", prefs);
         if ("true".equals(System.getProperty("headless"))) opts.addArguments("--headless=new");
-        driver = new ChromeDriver(opts);
+        driver = new ChromeDriver(com.egalvanic.qa.utils.BrowserScreen.apply(opts));
         driver.manage().window().maximize();
         ScreenshotUtil.setDriver(driver);
         loginPage = new LoginPage(driver);
