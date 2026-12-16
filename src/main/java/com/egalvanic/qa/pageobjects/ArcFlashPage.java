@@ -532,29 +532,170 @@ public class ArcFlashPage {
     // (DOM verified live 2026-06-30, site "Android Qa Site1", admin role)
     // ════════════════════════════════════════════════════════════
 
-    /** The three Overview readiness gauges as "Label=NN%" strings (Asset Details / Source-Target / Connection Details). */
+    // ── ZP-5547 (live on QA 10 Dec 2026): a gauge no longer always holds a number ──
+    //
+    // The Overview gauges now have three documented states (NFPA70EDashboard.jsx, RadialProgress):
+    //   • a score "NN%" — never with a note under the ring;
+    //   • "N/A" + a note — something is in scope but nothing needs scoring;
+    //   • "No Data" — nothing is in scope (an optional note says why).
+    // Per gauge:
+    //   Asset Details             — NN%, or "No Data" (no assets in scope). No note.
+    //   Source/Target Connections — NN%; "N/A" + NOTE_NO_ASSET_NEEDS_SOURCE (assets exist, but no root
+    //                               asset's class needs a source — was 100% before ZP-5547);
+    //                               "No Data" without a note (no assets in scope).
+    //   Connection Details        — NN%; "N/A" + "None of the N connection(s) here has required details…"
+    //                               (live links exist, none has a class with required fields — was 100%);
+    //                               "No Data" + NOTE_NO_CONNECTIONS (assets but no live links), or
+    //                               "No Data" without a note (no assets in scope either).
+    public static final String GAUGE_ASSET_DETAILS = "Asset Details";
+    public static final String GAUGE_SOURCE_TARGET = "Source/Target Connections";
+    public static final String GAUGE_CONNECTION_DETAILS = "Connection Details";
+    public static final String GAUGE_NA = "N/A";
+    public static final String GAUGE_NO_DATA = "No Data";
+    public static final String NOTE_NO_ASSET_NEEDS_SOURCE = "No asset here requires a source connection.";
+    public static final String NOTE_NO_CONNECTIONS = "No connections here.";
+    /** "None of the {{count}} connection(s) here has required details, so there is nothing to score." */
+    public static final java.util.regex.Pattern NOTE_NOTHING_REQUIRED = java.util.regex.Pattern.compile(
+            "None of the (\\d+) connection\\(s\\) here has required details, so there is nothing to score\\.");
+    private static final java.util.regex.Pattern GAUGE_PCT = java.util.regex.Pattern.compile("(\\d{1,3})%");
+
+    /**
+     * The three Overview readiness gauges, read as rendered: {@code "Label=VALUE"}, or
+     * {@code "Label=VALUE | note"} when the gauge shows an explanatory note under its ring.
+     * VALUE is the ring's centre text verbatim ("NN%", "N/A", "No Data", or anything else the app
+     * renders) — this reader does NOT filter by format; validate with {@link #overviewGaugeProblems}.
+     *
+     * <p>The pre-ZP-5547 reader took the first {@code ^\d{1,3}%$} leaf within 5 ancestors of the title.
+     * On an "N/A"/"No Data" gauge it walked up into the row of three and silently BORROWED a
+     * neighbour's % (live QA 16 Dec: Connection Details "N/A" read as "Connection Details=100%", the
+     * Asset Details value), and on an all-"No Data" site it returned nothing. A gauge is now located
+     * structurally: the title leaf's nearest ancestor
+     * that holds exactly one ring (MUI CircularProgress pair) is the gauge root; the value is the text
+     * inside that ring; the note is the root's remaining child (not the ring, not the title row).</p>
+     */
     @SuppressWarnings("unchecked")
     public List<String> getOverviewGauges() {
         Object out = js.executeScript(
-            "var labels=['Asset Details','Source/Target Connections','Connection Details'];var L=[];"
-          + "function leaves(txt){var a=[];document.querySelectorAll('body *').forEach(function(e){"
-          + "  if(e.children.length===0 && (e.textContent||'').trim()===txt){var r=e.getBoundingClientRect();if(r.width>0)a.push(e);}});return a;}"
+            "var labels=arguments[0];var L=[];"
+          + "function txt(e){return (e.textContent||'').replace(/\\s+/g,' ').trim();}"
+          + "function leaves(t){var a=[];document.querySelectorAll('body *').forEach(function(e){"
+          + "  if(e.children.length===0 && txt(e)===t){var r=e.getBoundingClientRect();if(r.width>0)a.push(e);}});return a;}"
           + "labels.forEach(function(lb){var nodes=leaves(lb);"
-          + "  outer: for(var i=0;i<nodes.length;i++){var cur=nodes[i];"
+          + "  outer: for(var i=0;i<nodes.length;i++){var title=nodes[i],cur=title;"
           + "    for(var up=0; up<5 && cur.parentElement; up++){cur=cur.parentElement;"
-          + "      var pcts=[].slice.call(cur.querySelectorAll('*')).filter(function(x){return x.children.length===0 && /^\\d{1,3}%$/.test((x.textContent||'').trim());});"
-          + "      if(pcts.length){L.push(lb+'='+pcts[0].textContent.trim()); break outer;}}}});"
-          + "return L;");
+          + "      var rings=[].slice.call(cur.querySelectorAll('.MuiCircularProgress-root'));"
+          + "      if(!rings.length) continue;"
+          + "      var wraps=[];rings.forEach(function(r){if(wraps.indexOf(r.parentElement)<0)wraps.push(r.parentElement);});"
+          + "      if(wraps.length!==1) break;"                 // walked past this gauge into the row of three
+          + "      var wrap=wraps[0];"
+          + "      var vals=[].slice.call(wrap.querySelectorAll('*')).filter(function(x){"
+          + "        return x.children.length===0 && !x.closest('.MuiCircularProgress-root') && txt(x);});"
+          + "      if(!vals.length) break;"                     // a bare spinner, not a gauge
+          + "      var note='';"
+          + "      [].slice.call(cur.children).forEach(function(c){"
+          + "        if(c.contains(wrap)||c.contains(title)) return; var t=txt(c); if(t) note=t;});"
+          + "      L.push(lb+'='+txt(vals[0])+(note?' | '+note:'')); break outer;}}});"
+          + "return L;",
+            java.util.Arrays.asList(GAUGE_ASSET_DETAILS, GAUGE_SOURCE_TARGET, GAUGE_CONNECTION_DETAILS));
         return (List<String>) out;
     }
 
+    /**
+     * Validate one {@link #getOverviewGauges} reading against the ZP-5547 documented states.
+     * Returns {@code null} when the reading is valid, otherwise why it is not.
+     */
+    public static String gaugeReadingProblem(String reading) {
+        if (reading == null || !reading.contains("=")) return "not a 'Label=VALUE' reading: " + reading;
+        String label = reading.substring(0, reading.indexOf('='));
+        String rest = reading.substring(reading.indexOf('=') + 1);
+        int bar = rest.indexOf(" | ");
+        String value = bar < 0 ? rest : rest.substring(0, bar);
+        String note = bar < 0 ? "" : rest.substring(bar + 3);
+
+        java.util.regex.Matcher pct = GAUGE_PCT.matcher(value);
+        if (pct.matches()) {
+            int n = Integer.parseInt(pct.group(1));
+            if (n > 100) return label + " reads " + value + " (over 100%)";
+            return note.isEmpty() ? null
+                    : label + " shows a score (" + value + ") AND a no-score note '" + note + "' — a note belongs only to N/A / No Data";
+        }
+        switch (label) {
+            case GAUGE_ASSET_DETAILS:
+                if (GAUGE_NO_DATA.equals(value) && note.isEmpty()) return null;
+                return label + " must read NN% or 'No Data' (no note); got '" + rest + "'";
+            case GAUGE_SOURCE_TARGET:
+                if (GAUGE_NA.equals(value)) return NOTE_NO_ASSET_NEEDS_SOURCE.equals(note) ? null
+                        : label + " is N/A but its note is '" + note + "', expected '" + NOTE_NO_ASSET_NEEDS_SOURCE + "'";
+                if (GAUGE_NO_DATA.equals(value)) return note.isEmpty() ? null
+                        : label + " is 'No Data' (no assets) but carries a note '" + note + "'";
+                return label + " must read NN%, 'N/A' + note, or 'No Data'; got '" + rest + "'";
+            case GAUGE_CONNECTION_DETAILS:
+                if (GAUGE_NA.equals(value)) {
+                    java.util.regex.Matcher m = NOTE_NOTHING_REQUIRED.matcher(note);
+                    if (!m.matches()) return label + " is N/A but its note is '" + note
+                            + "', expected 'None of the N connection(s) here has required details, so there is nothing to score.'";
+                    return Integer.parseInt(m.group(1)) > 0 ? null
+                            : label + " is N/A ('nothing required') yet counts 0 connections — 0 live links must read 'No Data'";
+                }
+                if (GAUGE_NO_DATA.equals(value)) return note.isEmpty() || NOTE_NO_CONNECTIONS.equals(note) ? null
+                        : label + " is 'No Data' with an unexpected note '" + note + "', expected none or '" + NOTE_NO_CONNECTIONS + "'";
+                return label + " must read NN%, 'N/A' + note, or 'No Data'; got '" + rest + "'";
+            default:
+                return "unexpected gauge label '" + label + "'";
+        }
+    }
+
+    /**
+     * Validate the whole Overview gauge row: exactly the three gauges, once each, every reading in a
+     * documented ZP-5547 state, and the states consistent with each other (they share one asset scope):
+     * Asset Details "No Data" ⇔ Source/Target "No Data"; Connection Details' "No connections here."
+     * note only when assets exist; Connection Details "No Data" without a note only when no assets.
+     * Returns the problems found — empty means the row is valid.
+     */
+    public static List<String> overviewGaugeProblems(List<String> gauges) {
+        List<String> problems = new ArrayList<>();
+        if (gauges == null) { problems.add("no gauge readings"); return problems; }
+        if (gauges.size() != 3) problems.add("expected exactly 3 gauges, got " + gauges.size() + ": " + gauges);
+        java.util.Map<String, String> byLabel = new java.util.LinkedHashMap<>();
+        for (String g : gauges) {
+            String p = gaugeReadingProblem(g);
+            if (p != null) problems.add(p);
+            if (g != null && g.contains("=")) {
+                String label = g.substring(0, g.indexOf('='));
+                if (byLabel.put(label, g.substring(g.indexOf('=') + 1)) != null) problems.add("gauge '" + label + "' read twice: " + gauges);
+            }
+        }
+        for (String need : new String[]{GAUGE_ASSET_DETAILS, GAUGE_SOURCE_TARGET, GAUGE_CONNECTION_DETAILS})
+            if (!byLabel.containsKey(need)) problems.add("missing the '" + need + "' gauge: " + gauges);
+        if (!problems.isEmpty()) return problems;
+
+        boolean noAssets = byLabel.get(GAUGE_ASSET_DETAILS).equals(GAUGE_NO_DATA);
+        String st = byLabel.get(GAUGE_SOURCE_TARGET), cd = byLabel.get(GAUGE_CONNECTION_DETAILS);
+        if (noAssets != st.equals(GAUGE_NO_DATA))
+            problems.add("Asset Details and Source/Target disagree on whether any asset is in scope: " + gauges);
+        if (cd.equals(GAUGE_NO_DATA + " | " + NOTE_NO_CONNECTIONS) && noAssets)
+            problems.add("Connection Details says '" + NOTE_NO_CONNECTIONS + "' but Asset Details says there are no assets: " + gauges);
+        if (cd.equals(GAUGE_NO_DATA) && !noAssets)
+            problems.add("Connection Details is 'No Data' without the '" + NOTE_NO_CONNECTIONS + "' note although assets exist: " + gauges);
+        return problems;
+    }
+
     /** Poll until the three Overview gauges have rendered — a tab switch / Eng-Mode toggle / role switch /
-     *  refresh all recompute the readiness asynchronously, so the gauges briefly disappear then re-render. */
+     *  refresh all recompute the readiness asynchronously, so the gauges briefly disappear then re-render.
+     *  Returns raw readings (any state) — callers validate with {@link #overviewGaugeProblems}. */
     public List<String> waitForOverviewGauges() {
         List<String> g = new ArrayList<>();
+        int noDataStreak = 0;
         for (int i = 0; i < 15; i++) {
             g = getOverviewGauges();
-            if (g.size() >= 3) return g;
+            if (g.size() >= 3) {
+                // "No Data" on all three is a real state (no assets) but also what the dashboard can show for a
+                // beat before a site's data resolves — accept it only once it has held for ~3 polls.
+                boolean allNoData = g.stream().allMatch(x -> x.endsWith("=" + GAUGE_NO_DATA));
+                if (!allNoData || ++noDataStreak >= 3) return g;
+            } else {
+                noDataStreak = 0;
+            }
             pause(1000);
         }
         System.out.println("[ArcFlashPage] only " + g.size() + " Overview gauges after ~15s");
@@ -678,7 +819,29 @@ public class ArcFlashPage {
         return "";
     }
 
-    /** The "NN%" Complete figure shown beside the Source Connection Status banner. */
+    /**
+     * The Source Connection Status card's score as {@code {value, caption}}: value is the big figure
+     * ("NN%", or "N/A" since ZP-5547 when no asset needs a source), caption is the text directly
+     * under it ("Complete" with a score; "" for N/A — ZP-5547 drops the caption). {"",""} if absent.
+     */
+    public String[] getSourceSummaryScore() {
+        Object out = js.executeScript(
+            "function txt(e){return (e.textContent||'').replace(/\\s+/g,' ').trim();}"
+          + "var res=null;[].slice.call(document.querySelectorAll('body *')).some(function(h){"
+          + "  if(h.children.length||txt(h)!=='Source Connection Status'||h.getBoundingClientRect().width===0) return false;"
+          + "  var cur=h; for(var up=0; up<5 && cur.parentElement; up++){cur=cur.parentElement;"
+          + "    var v=[].slice.call(cur.querySelectorAll('*')).filter(function(x){"
+          + "      return x.children.length===0 && /^(\\d{1,3}%|N\\/A)$/.test(txt(x));});"
+          + "    if(v.length){var s=v[0].nextElementSibling; res=[txt(v[0]), s?txt(s):'']; return true;}}"
+          + "  return false;});"
+          + "return res||['',''];");
+        @SuppressWarnings("unchecked")
+        List<Object> l = (List<Object>) out;
+        return new String[]{String.valueOf(l.get(0)), String.valueOf(l.get(1))};
+    }
+
+    /** The "NN%" Complete figure shown beside the Source Connection Status banner.
+     *  Returns "" when the card shows ZP-5547's "N/A" (no "Complete" caption) — use {@link #getSourceSummaryScore}. */
     public String getSourceCompletePercent() {
         Object out = js.executeScript(
             "var res='';document.querySelectorAll('body *').forEach(function(e){if(e.children.length)return;"

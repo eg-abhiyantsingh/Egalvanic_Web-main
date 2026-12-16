@@ -171,6 +171,8 @@ public class ArcFlashPlatformTestNG extends BaseTest {
             List<String> g = arcFlashPage.waitForOverviewGauges();
             Assert.assertEquals(g.size(), 3,
                     "The three readiness gauges should re-render under the '" + target + "' role view. Got: " + g);
+            Assert.assertTrue(ArcFlashPage.overviewGaugeProblems(g).isEmpty(),
+                    "Gauges must be in valid (ZP-5547 NN% / N/A / No Data) states: " + ArcFlashPage.overviewGaugeProblems(g));
             logStepWithScreenshot("Role switched to " + target);
             ExtentReportManager.logPass("Switched Role view '" + original + "' → '" + target + "'; page recomputed and stayed healthy.");
         } finally {

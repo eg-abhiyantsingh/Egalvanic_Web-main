@@ -294,6 +294,9 @@ public class ArcFlashEngineeringE2ETestNG extends BaseTest {
         List<String> after = arcFlashPage.waitForOverviewGauges();
         logStep("Gauges on '" + ALT_SITE + "': " + after);
         Assert.assertEquals(after.size(), 3, "The three readiness gauges should re-render for the switched site.");
+        // ZP-5547: a gauge may read "N/A"/"No Data" (+ note) instead of NN% — still exactly one valid state each.
+        Assert.assertTrue(ArcFlashPage.overviewGaugeProblems(after).isEmpty(),
+                "Switched-site gauges must be in valid (ZP-5547) states: " + ArcFlashPage.overviewGaugeProblems(after));
         logStepWithScreenshot("Readiness after site switch");
         ExtentReportManager.logPass("TC-AF-005: site switch re-rendered the readiness (" + before + " → " + after + ").");
     }

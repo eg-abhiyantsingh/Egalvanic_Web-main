@@ -173,7 +173,14 @@ public class ArcFlashTestNG extends BaseTest {
         ExtentReportManager.logPass("Overview is selected by default when Arc Flash Readiness loads fresh.");
     }
 
-    @Test(priority = 8, description = "AF_08: Overview shows three readiness gauges, each a percentage (TC-AF-008/009)")
+    /**
+     * Since ZP-5547 (QA 10 Dec 2026) a gauge reads a percentage OR a documented no-score state:
+     * Source/Target "N/A" + "No asset here requires a source connection." (was 100%), Connection
+     * Details "N/A" + "None of the N connection(s) here has required details…" (was 100%) or
+     * "No Data" + "No connections here.", and "No Data" when there are no assets. Each reading is
+     * validated against exactly those states (value + note) by {@link ArcFlashPage#overviewGaugeProblems}.
+     */
+    @Test(priority = 8, description = "AF_08: Overview shows three readiness gauges, each a percentage or a documented N/A / No Data state (TC-AF-008/009, ZP-5547)")
     public void testAF_08_ThreeReadinessGauges() {
         ExtentReportManager.createTest(MODULE, FEATURE, "AF_08_ThreeReadinessGauges");
         arcFlashPage.navigateToArcFlash();
@@ -182,16 +189,17 @@ public class ArcFlashTestNG extends BaseTest {
         List<String> gauges = arcFlashPage.waitForOverviewGauges();
         logStep("Overview gauges: " + gauges);
         Assert.assertEquals(gauges.size(), 3, "Overview should show exactly three readiness gauges. Got: " + gauges);
-        for (String g : gauges) {
-            Assert.assertTrue(g.matches(".+=\\d{1,3}%"), "Gauge should read a percentage: " + g);
-        }
         // The three gauges must cover the three readiness dimensions.
         String joined = String.join(" ", gauges);
         for (String dim : new String[]{"Asset Details", "Source/Target Connections", "Connection Details"}) {
             Assert.assertTrue(joined.contains(dim), "Gauges should include '" + dim + "'. Got: " + gauges);
         }
+        List<String> problems = ArcFlashPage.overviewGaugeProblems(gauges);
+        Assert.assertTrue(problems.isEmpty(),
+                "Each gauge must read NN% or its documented ZP-5547 N/A / No Data state (with the right note). Problems: "
+                + problems + " | gauges=" + gauges);
         logStepWithScreenshot("Three readiness gauges");
-        ExtentReportManager.logPass("Overview shows three percentage gauges: " + gauges);
+        ExtentReportManager.logPass("Overview shows three readiness gauges in valid states: " + gauges);
     }
 
     @Test(priority = 9, description = "AF_09: Per-asset-class completion breakdown shows valid X/Y complete counts (TC-AF-010)")
@@ -266,6 +274,10 @@ public class ArcFlashTestNG extends BaseTest {
 
         Assert.assertEquals(gaugesOff.size(), 3, "Should still read three gauges with Eng Mode off.");
         Assert.assertEquals(gaugesOn.size(), 3, "Should still read three gauges with Eng Mode on.");
+        Assert.assertTrue(ArcFlashPage.overviewGaugeProblems(gaugesOff).isEmpty(),
+                "Eng Mode OFF gauges must be in valid (ZP-5547) states: " + ArcFlashPage.overviewGaugeProblems(gaugesOff));
+        Assert.assertTrue(ArcFlashPage.overviewGaugeProblems(gaugesOn).isEmpty(),
+                "Eng Mode ON gauges must be in valid (ZP-5547) states: " + ArcFlashPage.overviewGaugeProblems(gaugesOn));
         Assert.assertFalse(allOff.equals(allOn),
                 "Stricter engineering requirements should change the readiness percentages.\n  OFF=" + allOff + "\n  ON =" + allOn);
         logStepWithScreenshot("Engineering Mode recalculated percentages");
@@ -361,6 +373,8 @@ public class ArcFlashTestNG extends BaseTest {
         List<String> after = arcFlashPage.waitForOverviewGauges();
         logStep("gauges before refresh=" + before + " | after=" + after);
         Assert.assertEquals(after.size(), 3, "After refresh the three gauges should re-render.");
+        Assert.assertTrue(ArcFlashPage.overviewGaugeProblems(after).isEmpty(),
+                "After refresh every gauge must be in a valid (ZP-5547) state: " + ArcFlashPage.overviewGaugeProblems(after));
         logStepWithScreenshot("After refresh");
         ExtentReportManager.logPass("Refresh control reloaded the data; page remained healthy. Gauges: " + after);
     }

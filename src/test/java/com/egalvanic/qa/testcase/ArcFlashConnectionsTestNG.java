@@ -158,7 +158,7 @@ public class ArcFlashConnectionsTestNG extends BaseTest {
     // SOURCE/TARGET analytics — summary banner, columns, status, search, sort
     // ================================================================
 
-    @Test(priority = 5, description = "AFC_05: Source/Target summary banner is internally consistent (TC-AF-021/023)")
+    @Test(priority = 5, description = "AFC_05: Source/Target summary banner is internally consistent; card reads NN% Complete or N/A (TC-AF-021/023, ZP-5547)")
     public void testAFC_05_SourceSummaryReconciles() {
         ExtentReportManager.createTest(MODULE, FEATURE, "AFC_05_SourceSummaryReconciles");
         arcFlashPage.navigateToArcFlash();
@@ -183,12 +183,25 @@ public class ArcFlashConnectionsTestNG extends BaseTest {
         Assert.assertEquals(connected + missing, require,
                 "connected + missing should equal the assets-requiring-source total.");
 
-        String pct = arcFlashPage.getSourceCompletePercent();
-        logStep("Source completion = " + pct);
-        Assert.assertTrue(pct.matches("\\d{1,3}%"), "A completion percentage should accompany the banner. Got: '" + pct + "'");
+        // ZP-5547 (QA 10 Dec 2026): with no asset needing a source the card shows a grey "N/A" and drops the
+        // "Complete" caption (was "100% Complete"); otherwise "NN%" over "Complete", NN = connected / require.
+        String[] score = arcFlashPage.getSourceSummaryScore();
+        String pct = score[0], caption = score[1];
+        logStep("Source completion = '" + pct + "' caption='" + caption + "'");
+        if (require == 0) {
+            Assert.assertEquals(pct, "N/A", "No asset requires a source, so the summary card should read N/A (ZP-5547).");
+            Assert.assertEquals(caption, "", "An N/A summary card must not carry the 'Complete' caption (ZP-5547).");
+        } else {
+            Assert.assertTrue(pct.matches("\\d{1,3}%"), "A completion percentage should accompany the banner. Got: '" + pct + "'");
+            Assert.assertEquals(caption, "Complete", "A scored summary card should show the 'Complete' caption.");
+            long expected = Math.round(((double) connected / require) * 100);
+            Assert.assertEquals(pct, expected + "%",
+                    "Summary % should equal connected/require = " + connected + "/" + require + ".");
+        }
         logStepWithScreenshot("Source/Target summary reconciled");
         ExtentReportManager.logPass("Source/Target summary reconciles: " + connected + " connected (" + direct + "+" + indirect
-                + ") + " + missing + " missing = " + require + " require; " + pct + " complete.");
+                + ") + " + missing + " missing = " + require + " require; card '" + pct + "'"
+                + (caption.isEmpty() ? "" : " " + caption) + ".");
     }
 
     @Test(priority = 6, description = "AFC_06: Source/Target table columns + Status values are valid (TC-AF-022/023)")
