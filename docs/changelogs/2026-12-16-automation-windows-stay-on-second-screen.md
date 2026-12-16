@@ -1,6 +1,6 @@
 # Automation windows stay on the second screen
 
-- **Date:** 16 Dec 2026, about 13:30 IST
+- **Date:** 16 Dec 2026, 12:59–13:06 IST
 - **Prompt:** "move the automation to the secondary screen"
 
 ## What went wrong
